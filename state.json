@@ -1,11 +1,15 @@
 {
+ "checked_at": 1797605888001,
+ "feed_ok": true,
  "heartbeat": 1797574342873,
  "returns": {},
  "tails": {
   "N389CP": {
+   "live": false,
    "status": "off"
   },
   "N780CP": {
+   "live": false,
    "status": "off"
   }
  }
