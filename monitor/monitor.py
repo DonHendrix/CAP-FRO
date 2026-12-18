@@ -113,14 +113,26 @@ def send_email(subject, body, urgent):
         msg["X-Priority"] = "1"
         msg["Importance"] = "High"
     msg.set_content(body)
-    for attempt in range(3):
+    user, pw = user.strip(), pw.replace(" ", "").strip()
+    # Try SSL on 465 first, then STARTTLS on 587.
+    for attempt, port in enumerate((465, 587, 465)):
+        stage = "connect"
         try:
-            with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=20) as s:
-                s.login(user, pw.replace(" ", ""))
+            if port == 465:
+                s = smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=30)
+            else:
+                s = smtplib.SMTP("smtp.gmail.com", 587, timeout=30)
+                stage = "starttls"
+                s.ehlo(); s.starttls(); s.ehlo()
+            with s:
+                stage = "login"
+                s.login(user, pw)
+                stage = "send"
                 s.send_message(msg)
+            print(f"  email sent (port {port})")
             return
         except Exception as e:
-            print(f"  email attempt {attempt + 1} failed: {e}", file=sys.stderr)
+            print(f"  email attempt {attempt + 1} (port {port}) failed at {stage}: {type(e).__name__}: {e}", file=sys.stderr)
             time.sleep(5)
 
 
