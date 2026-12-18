@@ -8,3 +8,19 @@ A phone-friendly web page for the squadron Flight Release Officer. It shows whet
 - Alerts work while the page is open. Add it to the phone's home screen for notifications.
 
 Static site: served by GitHub Pages from the `main` branch root.
+
+## Background email alerts
+
+`.github/workflows/monitor.yml` runs `monitor/monitor.py` every 5 minutes. While an aircraft is airborne it checks every minute. It emails on takeoff, landing, signal lost (3+ min with no data while airborne), overdue past the return time (repeats every 15 min, up to 5 emails) and squawk 7500/7600/7700.
+
+Setup: in **Settings > Secrets and variables > Actions**, add these repository secrets:
+
+| Secret | Value |
+| --- | --- |
+| `GMAIL_USER` | Gmail address that sends the alerts |
+| `GMAIL_APP_PASSWORD` | A Google app password for that account (needs 2-Step Verification) |
+| `ALERT_EMAILS` | Who receives alerts, comma separated |
+
+Return times and "Confirm down safe" taps on the board reach the monitor through the ntfy.sh topic in `monitor/config.json`. Monitor state lives on the `monitor-state` branch.
+
+Notes: GitHub may delay scheduled runs by a few minutes at busy times. Tests: `python3 monitor/test_monitor.py`.

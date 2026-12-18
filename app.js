@@ -4,6 +4,9 @@
 const DEFAULT_TAILS = ['N389CP', 'N780CP'];
 const POLL_MS = 20000;
 const STORE = 'fro-board-v1';
+// Private-ish ntfy.sh topic the background email monitor reads return times from.
+// Must match ctl_topic in monitor/config.json.
+const CTL = 'https://ntfy.sh/cap-fro-ctl-37ade2439a';
 
 // Feeds in order of preference. All three return readsb-style JSON with an `ac` array.
 const PROVIDERS = [
@@ -49,6 +52,35 @@ function ago(ms) {
   return new Date(ms).toLocaleDateString();
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// Tell the background monitor about a return time or a "down safe" confirmation.
+function tellMonitor(msg) {
+  fetch(CTL, { method: 'POST', body: JSON.stringify(msg) }).catch(() => {});
+}
+// Pick up return times set on another device in the last 12 hours.
+async function syncReturns() {
+  try {
+    const res = await fetch(CTL + '/json?poll=1&since=12h', { cache: 'no-store' });
+    if (!res.ok) return;
+    const latest = {};
+    for (const ln of (await res.text()).split('\n')) {
+      try {
+        const ev = JSON.parse(ln);
+        if (ev.event !== 'message') continue;
+        const m = JSON.parse(ev.message);
+        if (m.t === 'ret' && S.tails.includes(m.tail)) latest[m.tail] = m.at;
+      } catch {}
+    }
+    let changed = false;
+    for (const [tail, at] of Object.entries(latest)) {
+      if ((S.returns[tail] || null) !== (at || null)) {
+        if (at) S.returns[tail] = at; else delete S.returns[tail];
+        changed = true;
+      }
+    }
+    if (changed) { persist(); buildCards(); render(); }
+  } catch {}
+}
 
 async function fetchTail(tail) {
   // Try the current provider, fall back through the rest on failure.
@@ -185,7 +217,7 @@ function buildCards() {
       inp.value = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
     }
     el.querySelector('.ret-set').addEventListener('click', () => setReturn(tail, inp.value));
-    el.querySelector('.ret-clr').addEventListener('click', () => { delete S.returns[tail]; inp.value = ''; if (R[tail]) R[tail].overdueAlerted = 0; persist(); render(); });
+    el.querySelector('.ret-clr').addEventListener('click', () => { delete S.returns[tail]; inp.value = ''; if (R[tail]) R[tail].overdueAlerted = 0; persist(); render(); tellMonitor({ t: 'ret', tail, at: null }); });
     el.querySelector('.go-map').addEventListener('click', () => {
       const ly = layers[tail];
       if (ly && map) { map.setView(ly.m.getLatLng(), 11); $('map').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
@@ -194,6 +226,7 @@ function buildCards() {
       if (R[tail]) R[tail].status = 'off';
       S.last[tail] = Object.assign({}, S.last[tail], { status: 'off' });
       persist(); render();
+      tellMonitor({ t: 'ack', tail });
     });
     $('cards').append(el);
     cards[tail] = el;
@@ -209,6 +242,7 @@ function setReturn(tail, hhmm) {
   S.returns[tail] = d.getTime();
   if (R[tail]) R[tail].overdueAlerted = 0;
   persist(); render();
+  tellMonitor({ t: 'ret', tail, at: d.getTime() });
 }
 
 const LABEL = { air: 'Airborne', ground: 'On ground', off: 'Not transmitting', lost: 'Signal lost' };
@@ -388,6 +422,7 @@ fillSettings();
 initMap();
 buildCards();
 render();
+syncReturns();
 poll().then(fitAll);
 setInterval(poll, POLL_MS);
 setInterval(render, 15000);   // keep "x min ago" and countdowns fresh
