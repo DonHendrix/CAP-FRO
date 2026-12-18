@@ -1,7 +1,8 @@
 name: Flight monitor
 
-# Every 5 minutes. While an aircraft is airborne a run keeps checking every minute
-# (up to ~50 min); the next scheduled run waits in the queue and carries on after it.
+# Runs nonstop: each run checks the aircraft every minute for about 50 minutes,
+# then starts the next run. The 5-minute schedule is only a backup that restarts
+# the chain if it ever breaks (GitHub runs schedules late or skips them when busy).
 on:
   schedule:
     - cron: "*/5 * * * *"
@@ -18,6 +19,7 @@ concurrency:
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
   monitor:
@@ -45,5 +47,12 @@ jobs:
           STATE_FILE: state/state.json
           COMMIT: "1"
           MAX_RUN_MIN: "50"
+          NONSTOP: "1"
           TEST_EMAIL: ${{ inputs.test_email }}
         run: python3 monitor/monitor.py
+
+      - name: Start the next run
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run monitor.yml --repo "$GITHUB_REPOSITORY" --ref main

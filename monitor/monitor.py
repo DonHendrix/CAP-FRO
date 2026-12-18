@@ -298,11 +298,22 @@ def load_state(path):
         return {}
 
 
+_last_write = [0]
+
+
 def save_state(path, state, commit):
+    """Write and commit when anything but checked_at changed, or every 5 minutes
+    so the board can show the monitor is alive."""
     text = json.dumps(state, indent=1, sort_keys=True) + "\n"
-    old = open(path).read() if os.path.exists(path) else None
-    if text == old:
+    try:
+        old = json.load(open(path))
+    except (OSError, ValueError):
+        old = None
+    same = old is not None and {k: v for k, v in old.items() if k != "checked_at"} == \
+        {k: v for k, v in state.items() if k != "checked_at"}
+    if same and now_ms() - _last_write[0] < 5 * 60_000:
         return
+    _last_write[0] = now_ms()
     with open(path, "w") as f:
         f.write(text)
     if commit:
@@ -318,6 +329,7 @@ def main():
     path = os.environ.get("STATE_FILE", "state.json")
     commit = os.environ.get("COMMIT") == "1"
     max_ms = int(float(os.environ.get("MAX_RUN_MIN", "50")) * 60_000)
+    nonstop = os.environ.get("NONSTOP") == "1"  # keep checking every minute even when nothing is flying
     state = load_state(path)
     mon = Monitor(state)
     if os.environ.get("TEST_EMAIL") == "true":
@@ -333,7 +345,7 @@ def main():
         summary = ", ".join(f"{k} {v.get('status')}" for k, v in state["tails"].items())
         print(f"{datetime.now(TZ):%H:%M:%S} {summary}")
         save_state(path, state, commit)
-        if not mon.airborne() or now_ms() - start > max_ms:
+        if (not nonstop and not mon.airborne()) or now_ms() - start > max_ms:
             break
         time.sleep(60)
 
