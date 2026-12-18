@@ -299,6 +299,10 @@ def main():
     max_ms = int(float(os.environ.get("MAX_RUN_MIN", "50")) * 60_000)
     state = load_state(path)
     mon = Monitor(state)
+    if os.environ.get("TEST_EMAIL") == "true":
+        send_email("FRO flight monitor test",
+                   "This is a test from the CAP FRO flight monitor. Email alerts are working.\n\n"
+                   f"Watching: {', '.join(CFG['tails'])}\nFRO board: {CFG.get('board_url', '')}", False)
     start = now_ms()
     # Weekly heartbeat commit keeps GitHub from pausing the schedule on a quiet repo.
     if now_ms() - state.get("heartbeat", 0) > 7 * 86_400_000:

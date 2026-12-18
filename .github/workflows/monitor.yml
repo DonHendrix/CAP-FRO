@@ -6,6 +6,11 @@ on:
   schedule:
     - cron: "*/5 * * * *"
   workflow_dispatch:
+    inputs:
+      test_email:
+        description: Send a test email
+        type: boolean
+        default: false
 
 concurrency:
   group: flight-monitor
@@ -40,4 +45,5 @@ jobs:
           STATE_FILE: state/state.json
           COMMIT: "1"
           MAX_RUN_MIN: "50"
+          TEST_EMAIL: ${{ inputs.test_email }}
         run: python3 monitor/monitor.py
