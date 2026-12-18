@@ -94,3 +94,4 @@ input[type=number]{max-width:120px}
 .row{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
 .foot{color:var(--mute);font-size:14px;padding-block:20px 32px}
 @media(prefers-reduced-motion:no-preference){.alert{animation:pop .25s ease-out}@keyframes pop{from{transform:translateY(-6px);opacity:0}}}
+.updated.stale{color:#ffd27a;font-weight:600}

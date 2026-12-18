@@ -38,7 +38,6 @@ UA = "cap-fro-flight-monitor (github.com/DonHendrix/CAP-FRO)"
 
 PROVIDERS = [
     ("adsb.lol", "https://api.adsb.lol/v2/reg/{}"),
-    ("airplanes.live", "https://api.airplanes.live/v2/reg/{}"),
     ("adsb.fi", "https://opendata.adsb.fi/api/v2/registration/{}"),
 ]
 
@@ -212,6 +211,10 @@ class Monitor:
                 t.update(lat=ac["lat"], lon=ac["lon"])
             if isinstance(ac.get("alt_baro"), (int, float)):
                 t["alt"] = ac["alt_baro"]
+            # Live fields the FRO board shows.
+            t.update(live=True, alt_baro=ac.get("alt_baro"), gs=ac.get("gs"), track=ac.get("track"),
+                     vs=ac.get("baro_rate", ac.get("geom_rate")), squawk=ac.get("squawk"),
+                     flight=(ac.get("flight") or "").strip() or None)
             sq = ac.get("squawk")
             if sq in EMERG:
                 if t.get("squawk_alerted") != sq:
@@ -222,6 +225,7 @@ class Monitor:
             else:
                 t.pop("squawk_alerted", None)
         else:
+            t["live"] = False
             quiet = now - t["at"] if t.get("at") else float("inf")
             if prev in ("air", "lost") and quiet >= LOST_MS:
                 nxt = "lost"
@@ -266,6 +270,8 @@ class Monitor:
         self.apply_ctl()
         oks = [self.check_tail(tail) for tail in CFG["tails"]]
         now = self.clock()
+        self.s["checked_at"] = now
+        self.s["feed_ok"] = any(oks)
         if any(oks):
             if self.s.get("feed_alerted"):
                 self.send("Flight monitor: ADS-B data is back", "The monitor can reach the ADS-B feeds again.", False)

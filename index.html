@@ -50,7 +50,7 @@
     <div class="set-grid">
       <div class="set-block">
         <h2>Alerts on this device</h2>
-        <p class="hint">Email alerts are sent separately by a background monitor, even when this page is closed. Return times you set here are passed to it automatically.</p>
+        <p class="hint">This board shows what the background flight monitor last saw. It checks every 5 minutes, and every minute while a plane is airborne. Email alerts come from the same monitor even when this page is closed, and return times you set here are passed to it automatically.</p>
         <p class="hint">Alerts sound and pop up while this page is open. On iPhone and iPad, add the page to the Home Screen first (Share, then Add to Home Screen) so notifications can show.</p>
         <button id="enable" class="btn" type="button">Turn on alerts</button>
         <p id="enable-state" class="hint"></p>
@@ -66,8 +66,6 @@
         <h2>Aircraft</h2>
         <label for="tails">Tail numbers, one per line</label>
         <textarea id="tails" rows="4" spellcheck="false" autocapitalize="characters"></textarea>
-        <label for="lostmin">Call it "signal lost" after this many minutes with no data</label>
-        <input id="lostmin" type="number" min="1" max="30" step="1" inputmode="numeric">
         <div class="row">
           <button id="save" class="btn" type="button">Save</button>
           <button id="test" class="btn ghost" type="button">Test alert</button>
@@ -79,7 +77,7 @@
 </section>
 
 <footer class="wrap foot">
-  <p>Live positions come from community ADS-B networks: <a href="https://adsb.lol" rel="noopener">adsb.lol</a>, <a href="https://airplanes.live" rel="noopener">airplanes.live</a> and <a href="https://adsb.fi" rel="noopener">adsb.fi</a>. Coverage depends on volunteer receivers and can drop out at low altitude or near the ground. This board is an awareness aid, not a flight-following service. <span id="source"></span></p>
+  <p>Positions come from community ADS-B networks: <a href="https://adsb.lol" rel="noopener">adsb.lol</a>, with <a href="https://adsb.fi" rel="noopener">adsb.fi</a> as backup. Coverage depends on volunteer receivers and can drop out at low altitude or near the ground. This board is an awareness aid, not a flight-following service. <span id="source"></span></p>
 </footer>
 
 <template id="card-t">

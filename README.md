@@ -2,7 +2,7 @@
 
 A phone-friendly web page for the squadron Flight Release Officer. It shows whether squadron aircraft are airborne, where they are on a map, and raises alerts for takeoff, landing, lost signal, overdue return and emergency squawks.
 
-- Live data: community ADS-B feeds (adsb.lol, airplanes.live, adsb.fi). No login or API key.
+- Data: the ADS-B feeds don't allow browsers to read them, so the background monitor (below) reads adsb.lol (adsb.fi as backup) and saves `state.json` on the `monitor-state` branch. The board reads that file through the GitHub API every minute. It's about 1 minute behind in flight and up to 5 to 10 minutes on the ground.
 - Maps: Esri World Street Map and World Imagery.
 - Settings and return times are saved in the browser on each device.
 - Alerts work while the page is open. Add it to the phone's home screen for notifications.

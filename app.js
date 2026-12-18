@@ -1,19 +1,19 @@
-/* FRO flight board: polls community ADS-B feeds for the squadron's tail numbers,
-   shows status, map and return times, and raises alerts while the page is open. */
+/* FRO flight board: shows what the background flight monitor (GitHub Actions,
+   monitor/monitor.py) last saw for the squadron's aircraft, with map, return times
+   and on-screen alerts. The ADS-B feeds don't allow browsers to read them directly,
+   so the monitor fetches them and saves state.json on the monitor-state branch. */
 {
 const DEFAULT_TAILS = ['N389CP', 'N780CP'];
-const POLL_MS = 20000;
+const POLL_MS = 60000;
 const STORE = 'fro-board-v1';
 // Private-ish ntfy.sh topic the background email monitor reads return times from.
 // Must match ctl_topic in monitor/config.json.
 const CTL = 'https://ntfy.sh/cap-fro-ctl-37ade2439a';
 
-// Feeds in order of preference. All three return readsb-style JSON with an `ac` array.
-const PROVIDERS = [
-  { name: 'adsb.lol', url: r => `https://api.adsb.lol/v2/reg/${r}` },
-  { name: 'airplanes.live', url: r => `https://api.airplanes.live/v2/reg/${r}` },
-  { name: 'adsb.fi', url: r => `https://opendata.adsb.fi/api/v2/registration/${r}` },
-];
+// Where the monitor saves its latest status. The API answers fresh; raw is a cached fallback.
+const STATUS_API = 'https://api.github.com/repos/DonHendrix/CAP-FRO/contents/state.json?ref=monitor-state';
+const STATUS_RAW = 'https://raw.githubusercontent.com/DonHendrix/CAP-FRO/monitor-state/state.json';
+const STALE_MS = 12 * 60000;   // monitor normally checks every 5 min (every 1 min in flight)
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -36,7 +36,6 @@ function persist() {
 
 // Runtime state per tail (not saved)
 const R = {};          // tail -> {ac, status, trail:[], overdueAlerted, squawkAlerted}
-let providerIdx = 0;
 let lastPoll = 0;
 let polling = false;
 
@@ -82,31 +81,16 @@ async function syncReturns() {
   } catch {}
 }
 
-async function fetchTail(tail) {
-  // Try the current provider, fall back through the rest on failure.
-  for (let i = 0; i < PROVIDERS.length; i++) {
-    const p = PROVIDERS[(providerIdx + i) % PROVIDERS.length];
-    try {
-      const ctl = new AbortController();
-      const t = setTimeout(() => ctl.abort(), 8000);
-      const res = await fetch(p.url(encodeURIComponent(tail)), { signal: ctl.signal, cache: 'no-store' });
-      clearTimeout(t);
-      if (!res.ok) throw new Error(res.status);
-      const j = await res.json();
-      providerIdx = (providerIdx + i) % PROVIDERS.length;
-      const list = j.ac || j.aircraft || [];
-      const ac = list.find(a => (a.r || '').toUpperCase() === tail) || list[0] || null;
-      return { ok: true, ac, provider: p.name };
-    } catch (e) { /* try next */ }
-  }
-  return { ok: false };
-}
-
-// Decide air / ground from one ADS-B record.
-function phase(ac) {
-  if (ac.alt_baro === 'ground') return 'ground';
-  if (typeof ac.gs === 'number' && ac.gs < 35) return 'ground';
-  return 'air';
+async function fetchStatus() {
+  try {
+    const r = await fetch(STATUS_API, { headers: { Accept: 'application/vnd.github.raw+json' }, cache: 'no-cache' });
+    if (r.ok) return await r.json();
+  } catch {}
+  try {
+    const r = await fetch(STATUS_RAW + '?m=' + Math.floor(Date.now() / 60000), { cache: 'no-store' });
+    if (r.ok) return await r.json();
+  } catch {}
+  return null;
 }
 
 // ---------- alerts ----------
@@ -223,7 +207,7 @@ function buildCards() {
       if (ly && map) { map.setView(ly.m.getLatLng(), 11); $('map').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
     });
     el.querySelector('.ack').addEventListener('click', () => {
-      if (R[tail]) R[tail].status = 'off';
+      if (R[tail]) { R[tail].status = 'off'; R[tail].ackAt = Date.now(); }
       S.last[tail] = Object.assign({}, S.last[tail], { status: 'off' });
       persist(); render();
       tellMonitor({ t: 'ack', tail });
@@ -271,7 +255,8 @@ function render() {
     if (ac) seen = `Live data, updated ${ago(Date.now() - (ac.seen || 0) * 1000)}. Squawk ${ac.squawk || 'n/a'}.`;
     else if (st === 'lost') seen = `No data since ${fmtTime(last.at)} (${ago(last.at)}). Last known ${typeof last.alt === 'number' ? last.alt.toLocaleString() + ' ft' : ''} near the map marker.`;
     else if (last.at) seen = `Last seen ${ago(last.at)}${last.status === 'ground' ? ' on the ground' : ''}.`;
-    else seen = 'Not seen since this board was opened.';
+    else if (r.watched === false) seen = 'Not watched by the flight monitor. Ask to add this tail to monitor/config.json.';
+    else seen = 'No recent ADS-B data.';
     el.querySelector('.seen').textContent = seen;
     el.querySelector('.ack').hidden = st !== 'lost';
     const msg = el.querySelector('.ret-msg');
@@ -285,52 +270,45 @@ function render() {
   const n = S.tails.length;
   $('summary').textContent = `${nAir} of ${n} airborne` + (nAlert ? ` · ${nAlert} need${nAlert === 1 ? 's' : ''} attention` : '');
   document.title = (nAlert ? '⚠ ' : '') + `${nAir}/${n} airborne · FRO board`;
-  if (lastPoll) $('updated').textContent = 'Updated ' + fmtTime(lastPoll);
+  if (lastPoll) {
+    const stale = Date.now() - lastPoll > STALE_MS;
+    $('updated').textContent = (stale ? 'Monitor last checked ' : 'Checked ') + ago(lastPoll)
+      + (stale ? '. Data may be out of date.' : '') + (feedOk ? '' : ' Monitor cannot reach ADS-B data.');
+    $('updated').classList.toggle('stale', stale || !feedOk);
+  }
 }
 
 // ---------- polling ----------
-function update(tail, res) {
+function update(tail, st, checkedAt) {
   const r = R[tail];
-  const prev = r.status;           // null on first poll after load with no history
+  const prev = r.status;           // null on first load with no history
   const now = Date.now();
-  const lostMs = S.lostMin * 60000;
-  let next;
-  if (res.ac && typeof res.ac.seen === 'number' && res.ac.seen * 1000 < lostMs) {
-    const ac = res.ac;
-    r.ac = ac;
-    next = phase(ac);
-    const at = now - (ac.seen || 0) * 1000;
-    S.last[tail] = {
-      status: next, at, type: ac.t || S.last[tail]?.type,
-      lat: typeof ac.lat === 'number' ? ac.lat : S.last[tail]?.lat,
-      lon: typeof ac.lon === 'number' ? ac.lon : S.last[tail]?.lon,
-      alt: typeof ac.alt_baro === 'number' ? ac.alt_baro : S.last[tail]?.alt,
+  let next = st ? (st.status || 'off') : 'off';
+  // FRO tapped "Confirm down safe": ignore the monitor's lost state until it catches up.
+  if (next === 'lost' && r.ackAt && (st.at || 0) < r.ackAt) next = 'off';
+  r.watched = !!st;
+  if (st && st.live) {
+    const ac = r.ac = {
+      alt_baro: st.alt_baro, gs: st.gs, track: st.track, baro_rate: st.vs, squawk: st.squawk,
+      flight: st.flight, t: st.type, lat: st.lat, lon: st.lon, seen: Math.max(0, (now - st.at) / 1000),
     };
     if (typeof ac.lat === 'number') {
       const t = r.trail, p = [ac.lat, ac.lon];
       if (!t.length || t[t.length - 1][0] !== p[0] || t[t.length - 1][1] !== p[1]) t.push(p);
       if (t.length > 400) t.shift();
     }
-    // emergency squawk
     if (['7500', '7600', '7700'].includes(ac.squawk)) {
       if (r.squawkAlerted !== ac.squawk) raise('squawk', `${tail} squawking ${ac.squawk}`, `${ac.alt_baro} ft, ${Math.round(ac.gs || 0)} kt`, 'urgent');
       r.squawkAlerted = ac.squawk;
     } else r.squawkAlerted = null;
-  } else {
-    r.ac = null;
-    const last = S.last[tail];
-    const quiet = last && last.at ? now - last.at : Infinity;
-    if ((prev === 'air' || prev === 'lost') && quiet >= lostMs) next = 'lost';
-    else if (prev === 'air') next = 'air';          // brief dropout: hold airborne until the lost timer runs out
-    else next = last && last.status === 'ground' && quiet < 30 * 60000 ? 'ground' : 'off';
-    if (prev === 'lost') next = 'lost';             // stays lost until it reappears or FRO confirms
-  }
+  } else r.ac = null;
+  if (st) S.last[tail] = { status: next, at: st.at, type: st.type, lat: st.lat, lon: st.lon, alt: st.alt };
 
   if (prev && prev !== next) {
     if (next === 'air' && (prev === 'ground' || prev === 'off')) raise('takeoff', `${tail} is airborne`, S.returns[tail] ? `Expected back ${fmtTime(S.returns[tail])}` : 'No return time set', 'info');
     if (next === 'ground' && (prev === 'air' || prev === 'lost')) raise('landing', `${tail} landed`, prev === 'lost' ? 'Signal regained on the ground' : 'On the ground', 'info');
     if (next === 'air' && prev === 'lost') raise('lost', `${tail} signal regained`, 'Airborne again on ADS-B', 'info');
-    if (next === 'lost') raise('lost', `${tail} signal lost`, `No ADS-B data for ${S.lostMin}+ min while airborne. Last seen ${fmtTime(S.last[tail].at)}.`, 'urgent');
+    if (next === 'lost') raise('lost', `${tail} signal lost`, `No ADS-B data for ${S.lostMin}+ min while airborne. Last seen ${fmtTime(st.at)}.`, 'urgent');
   }
   r.status = next;
   S.last[tail] = Object.assign({}, S.last[tail], { status: next });
@@ -345,31 +323,27 @@ function update(tail, res) {
   }
 }
 
+let feedOk = true;
 async function poll() {
   if (polling) return;
   polling = true;
-  let anyOk = false, src = '';
-  for (let i = 0; i < S.tails.length; i++) {
-    const tail = S.tails[i];
-    const res = await fetchTail(tail);
-    if (res.ok) { anyOk = true; src = res.provider; update(tail, res); }
-    if (i < S.tails.length - 1) await sleep(1200);   // stay under 1 request/sec
-  }
+  const data = await fetchStatus();
   polling = false;
-  if (anyOk) {
-    lastPoll = Date.now();
-    $('source').textContent = `Current source: ${src}.`;
+  if (data && data.tails) {
+    lastPoll = data.checked_at || 0;
+    feedOk = data.feed_ok !== false;
+    for (const tail of S.tails) update(tail, data.tails[tail], lastPoll);
+    $('source').textContent = 'Board data comes from the background flight monitor, which reads adsb.lol.';
+    persist();
   } else {
-    $('updated').textContent = 'Cannot reach ADS-B feeds, retrying';
+    $('updated').textContent = 'Cannot reach the flight monitor, retrying';
   }
-  persist();
   render();
 }
 
 // ---------- settings ----------
 function fillSettings() {
   $('tails').value = S.tails.join('\n');
-  $('lostmin').value = S.lostMin;
   for (const k of Object.keys(S.opts)) { const c = $('o-' + k); if (c) c.checked = !!S.opts[k]; }
   showPerm();
 }
@@ -393,8 +367,6 @@ for (const k of Object.keys(S.opts)) {
 $('save').addEventListener('click', () => {
   const t = [...new Set($('tails').value.toUpperCase().split(/[\s,]+/).map(s => s.trim()).filter(s => /^[A-Z0-9-]{2,8}$/.test(s)))];
   if (t.length) S.tails = t;
-  const lm = parseInt($('lostmin').value, 10);
-  if (lm >= 1 && lm <= 30) S.lostMin = lm;
   persist(); fillSettings(); buildCards(); render(); poll();
   $('save-state').textContent = 'Saved.';
 });
