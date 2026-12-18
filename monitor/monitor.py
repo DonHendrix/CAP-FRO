@@ -114,6 +114,9 @@ def send_email(subject, body, urgent):
         msg["Importance"] = "High"
     msg.set_content(body)
     user, pw = user.strip(), pw.replace(" ", "").strip()
+    # Safe diagnostics (no secret values): app passwords are 16 lowercase letters.
+    print(f"  sender domain: {user.rsplit('@', 1)[-1] if '@' in user else '(no @ in GMAIL_USER)'}; "
+          f"password length {len(pw)}, letters only {pw.isalpha()}, ascii {pw.isascii() and user.isascii()}")
     # Try SSL on 465 first, then STARTTLS on 587.
     for attempt, port in enumerate((465, 587, 465)):
         stage = "connect"
