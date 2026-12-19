@@ -1,5 +1,5 @@
 {
- "checked_at": 1797703460642,
+ "checked_at": 1797703474716,
  "feed_ok": true,
  "heartbeat": 1797574342873,
  "returns": {},
@@ -7,7 +7,7 @@
   "N389CP": {
    "alt": -225,
    "alt_baro": "ground",
-   "at": 1797703454689,
+   "at": 1797703454303,
    "flight": null,
    "gs": 14.8,
    "hex": "a47cf9",
