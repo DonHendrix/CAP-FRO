@@ -1,5 +1,5 @@
 {
- "checked_at": 1797715642583,
+ "checked_at": 1797715828495,
  "feed_ok": true,
  "heartbeat": 1797574342873,
  "returns": {},
@@ -7,18 +7,18 @@
   "N389CP": {
    "alt": 3800,
    "alt_baro": null,
-   "at": 1797713034156,
+   "at": 1797715823046,
    "flight": null,
-   "gs": 107.4,
+   "gs": null,
    "hex": "a47cf9",
    "lat": 31.315551,
-   "live": false,
+   "live": true,
    "lon": -91.046722,
    "squawk": null,
-   "status": "lost",
-   "track": 324.09,
+   "status": "air",
+   "track": null,
    "type": "C172",
-   "vs": -64
+   "vs": null
   },
   "N780CP": {
    "live": false,
