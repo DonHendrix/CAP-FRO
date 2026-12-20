@@ -1,5 +1,5 @@
 {
- "checked_at": 1797785786185,
+ "checked_at": 1797785802094,
  "feed_ok": true,
  "heartbeat": 1797574342873,
  "returns": {},
@@ -7,7 +7,7 @@
   "N389CP": {
    "alt": 50,
    "alt_baro": 50,
-   "at": 1797785756510,
+   "at": 1797785756751,
    "flight": "CAP1676",
    "gs": 77.6,
    "hex": "a47cf9",
