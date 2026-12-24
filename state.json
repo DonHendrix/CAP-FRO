@@ -1,24 +1,24 @@
 {
- "checked_at": 1798136156149,
+ "checked_at": 1798136218699,
  "feed_ok": true,
  "heartbeat": 1797574342873,
  "returns": {},
  "tails": {
   "N389CP": {
-   "alt": 2225,
-   "alt_baro": 2225,
-   "at": 1798136155060,
+   "alt": 2175,
+   "alt_baro": 2175,
+   "at": 1798136217376,
    "flight": "CAP1676",
-   "gs": 85.5,
+   "gs": 115.8,
    "hex": "a47cf9",
-   "lat": 30.160357,
+   "lat": 30.170105,
    "live": true,
-   "lon": -89.777032,
+   "lon": -89.757116,
    "squawk": "1200",
    "status": "air",
-   "track": 6.04,
+   "track": 117.23,
    "type": "C172",
-   "vs": -256
+   "vs": 448
   },
   "N780CP": {
    "live": false,
