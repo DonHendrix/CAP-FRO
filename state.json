@@ -1,5 +1,5 @@
 {
- "checked_at": 1798121749306,
+ "checked_at": 1798121811604,
  "feed_ok": true,
  "heartbeat": 1797574342873,
  "returns": {},
@@ -12,7 +12,7 @@
    "gs": 80.8,
    "hex": "a47cf9",
    "lat": 30.321614,
-   "live": true,
+   "live": false,
    "lon": -89.82356,
    "squawk": "1200",
    "status": "air",
