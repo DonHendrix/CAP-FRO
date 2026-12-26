@@ -1,5 +1,5 @@
 {
- "checked_at": 1798304894523,
+ "checked_at": 1798305018854,
  "feed_ok": true,
  "heartbeat": 1798181583549,
  "returns": {},
@@ -15,7 +15,7 @@
    "live": false,
    "lon": -91.656464,
    "squawk": null,
-   "status": "air",
+   "status": "lost",
    "track": 305.79,
    "type": "C172",
    "vs": 0
