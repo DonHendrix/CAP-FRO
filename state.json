@@ -1,5 +1,5 @@
 {
- "checked_at": 1798553642936,
+ "checked_at": 1798553705456,
  "feed_ok": true,
  "heartbeat": 1798181583549,
  "returns": {},
@@ -23,16 +23,16 @@
   "N780CP": {
    "alt": 1200,
    "alt_baro": 1200,
-   "at": 1798553642157,
+   "at": 1798553704589,
    "flight": "CAP1680",
-   "gs": 101.8,
+   "gs": 101.9,
    "hex": "aa90c6",
-   "lat": 30.048935,
+   "lat": 30.05722,
    "live": true,
-   "lon": -90.249777,
+   "lon": -90.282467,
    "squawk": "0431",
    "status": "air",
-   "track": 289.5,
+   "track": 283.63,
    "type": "C82T",
    "vs": 0
   }
