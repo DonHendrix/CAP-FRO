@@ -229,7 +229,7 @@ function setReturn(tail, hhmm) {
   tellMonitor({ t: 'ret', tail, at: d.getTime() });
 }
 
-const LABEL = { air: 'Airborne', ground: 'On ground', off: 'Not transmitting', lost: 'Signal lost' };
+const LABEL = { air: 'Airborne', ground: 'On ground', off: 'Not transmitting', lost: 'Signal lost', landed: 'Probably landed' };
 function render() {
   let nAir = 0, nAlert = 0;
   for (const tail of S.tails) {
@@ -244,7 +244,7 @@ function render() {
     el.className = 'card ' + st + (overdue ? ' overdue' : '') + (emerg ? ' emerg' : '');
     el.querySelector('.pill').textContent = emerg ? `Squawk ${ac.squawk}` : overdue ? 'Overdue' : LABEL[st];
     el.querySelector('.type').textContent = [ac?.t || last.type, ac?.flight?.trim() && ac.flight.trim() !== tail ? 'Callsign ' + ac.flight.trim() : ''].filter(Boolean).join(' · ') || ' ';
-    const show = ac || (st === 'lost' ? last : null);
+    const show = ac || (st === 'lost' || st === 'landed' ? last : null);
     const alt = show ? (show.alt_baro === 'ground' ? 'GND' : typeof show.alt_baro === 'number' ? show.alt_baro.toLocaleString() + ' ft' : typeof show.alt === 'number' ? show.alt.toLocaleString() + ' ft' : '--') : '--';
     el.querySelector('.s-alt').textContent = alt;
     el.querySelector('.s-gs').textContent = ac && typeof ac.gs === 'number' ? Math.round(ac.gs) + ' kt' : '--';
@@ -254,15 +254,17 @@ function render() {
     let seen = '';
     if (ac) seen = `Live data, updated ${ago(Date.now() - (ac.seen || 0) * 1000)}. Squawk ${ac.squawk || 'n/a'}.`;
     else if (st === 'lost') seen = `No data since ${fmtTime(last.at)} (${ago(last.at)}). Last known ${typeof last.alt === 'number' ? last.alt.toLocaleString() + ' ft' : ''} near the map marker.`;
+    else if (st === 'landed') seen = `Signal dropped at ${fmtTime(last.at)} (${ago(last.at)}) while descending near ${last.field?.name || 'an airport'}. Probably a normal landing, not confirmed.`;
     else if (last.at) seen = `Last seen ${ago(last.at)}${last.status === 'ground' ? ' on the ground' : ''}.`;
     else if (r.watched === false) seen = 'Not watched by the flight monitor. Ask to add this tail to monitor/config.json.';
     else seen = 'No recent ADS-B data.';
     el.querySelector('.seen').textContent = seen;
-    el.querySelector('.ack').hidden = st !== 'lost';
+    el.querySelector('.ack').hidden = st !== 'lost' && st !== 'landed';
     const msg = el.querySelector('.ret-msg');
     msg.className = 'ret-msg' + (overdue ? ' late' : '');
     if (!ret) msg.textContent = 'No return time set.';
     else if (overdue) msg.textContent = `Overdue by ${Math.round((Date.now() - ret) / 60000)} min (expected ${fmtTime(ret)}).`;
+    else if (Date.now() > ret && st === 'landed') msg.textContent = `Return time ${fmtTime(ret)} has passed. Landing not confirmed.`;
     else if (Date.now() > ret) msg.textContent = `Return time ${fmtTime(ret)} has passed. Aircraft is ${LABEL[st].toLowerCase()}.`;
     else msg.textContent = `Expected back by ${fmtTime(ret)}, in ${Math.round((ret - Date.now()) / 60000)} min.`;
     drawMap(tail);
@@ -284,8 +286,8 @@ function update(tail, st, checkedAt) {
   const prev = r.status;           // null on first load with no history
   const now = Date.now();
   let next = st ? (st.status || 'off') : 'off';
-  // FRO tapped "Confirm down safe": ignore the monitor's lost state until it catches up.
-  if (next === 'lost' && r.ackAt && (st.at || 0) < r.ackAt) next = 'off';
+  // FRO tapped "Confirm down safe": ignore the monitor's lost or probably-landed state until it catches up.
+  if ((next === 'lost' || next === 'landed') && r.ackAt && (st.at || 0) < r.ackAt) next = 'off';
   r.watched = !!st;
   if (st && st.live) {
     const ac = r.ac = {
@@ -302,11 +304,13 @@ function update(tail, st, checkedAt) {
       r.squawkAlerted = ac.squawk;
     } else r.squawkAlerted = null;
   } else r.ac = null;
-  if (st) S.last[tail] = { status: next, at: st.at, type: st.type, lat: st.lat, lon: st.lon, alt: st.alt };
+  if (st) S.last[tail] = { status: next, at: st.at, type: st.type, lat: st.lat, lon: st.lon, alt: st.alt, field: st.field };
 
   if (prev && prev !== next) {
-    if (next === 'air' && (prev === 'ground' || prev === 'off')) raise('takeoff', `${tail} is airborne`, S.returns[tail] ? `Expected back ${fmtTime(S.returns[tail])}` : 'No return time set', 'info');
+    if (next === 'air' && (prev === 'ground' || prev === 'off' || prev === 'landed')) raise('takeoff', `${tail} is airborne`, S.returns[tail] ? `Expected back ${fmtTime(S.returns[tail])}` : 'No return time set', 'info');
     if (next === 'ground' && (prev === 'air' || prev === 'lost')) raise('landing', `${tail} landed`, prev === 'lost' ? 'Signal regained on the ground' : 'On the ground', 'info');
+    if (next === 'ground' && prev === 'landed') raise('landing', `${tail} landing confirmed`, 'Signal picked up on the ground', 'info');
+    if (next === 'landed') raise('landing', `${tail} probably landed`, `Signal dropped near ${st.field?.code || 'an airport'} while descending. Not confirmed.`, 'info');
     if (next === 'air' && prev === 'lost') raise('lost', `${tail} signal regained`, 'Airborne again on ADS-B', 'info');
     if (next === 'lost') raise('lost', `${tail} signal lost`, `No ADS-B data for ${S.lostMin}+ min while airborne. Last seen ${fmtTime(st.at)}.`, 'urgent');
   }

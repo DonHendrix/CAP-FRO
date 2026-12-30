@@ -11,7 +11,7 @@ Static site: served by GitHub Pages from the `main` branch root.
 
 ## Background email alerts
 
-`.github/workflows/monitor.yml` runs `monitor/monitor.py` every 5 minutes. While an aircraft is airborne it checks every minute. It emails on takeoff, landing, signal lost (3+ min with no data while airborne), overdue past the return time (repeats every 15 min, up to 5 emails) and squawk 7500/7600/7700.
+`.github/workflows/monitor.yml` runs `monitor/monitor.py` every 5 minutes. While an aircraft is airborne it checks every minute. It emails on takeoff, landing, probable landing (signal dropped while descending, within 3 nm of an airport and 1,000 ft of its elevation; not urgent), signal lost (any other 3+ min with no data while airborne; urgent), overdue past the return time (repeats every 15 min, up to 5 emails) and squawk 7500/7600/7700.
 
 Setup: in **Settings > Secrets and variables > Actions**, add these repository secrets:
 
@@ -22,5 +22,7 @@ Setup: in **Settings > Secrets and variables > Actions**, add these repository s
 | `ALERT_EMAILS` | Who receives alerts, comma separated |
 
 Return times and "Confirm down safe" taps on the board reach the monitor through the ntfy.sh topic in `monitor/config.json`. Monitor state lives on the `monitor-state` branch.
+
+The probable-landing limits are `landing_radius_nm` and `landing_height_ft` in `monitor/config.json`. Airport positions are in `monitor/airports.csv`, taken from [OurAirports](https://ourairports.com/data/) (public domain): US airports with 3-character FAA codes, which leaves out most private strips.
 
 Notes: GitHub may delay scheduled runs by a few minutes at busy times. Tests: `python3 monitor/test_monitor.py`.
