@@ -1,5 +1,5 @@
 {
- "checked_at": 1798596709024,
+ "checked_at": 1798596724191,
  "feed_ok": true,
  "heartbeat": 1798181583549,
  "returns": {},
@@ -23,7 +23,7 @@
   "N780CP": {
    "alt": 75,
    "alt_baro": 75,
-   "at": 1798596676327,
+   "at": 1798596675933,
    "flight": "CAP1680",
    "gs": 55.0,
    "hex": "aa90c6",
