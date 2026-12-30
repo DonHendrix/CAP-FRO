@@ -13,6 +13,7 @@ const CTL = 'https://ntfy.sh/cap-fro-ctl-37ade2439a';
 // Where the monitor saves its latest status. The API answers fresh; raw is a cached fallback.
 const STATUS_API = 'https://api.github.com/repos/DonHendrix/CAP-FRO/contents/state.json?ref=monitor-state';
 const STATUS_RAW = 'https://raw.githubusercontent.com/DonHendrix/CAP-FRO/monitor-state/state.json';
+const LOST_MIN = 10;            // must match lost_minutes in monitor/config.json
 const STALE_MS = 12 * 60000;   // monitor normally checks every 5 min (every 1 min in flight)
 
 const $ = id => document.getElementById(id);
@@ -25,7 +26,6 @@ function load() {
 const saved = load();
 const S = {
   tails: Array.isArray(saved.tails) && saved.tails.length ? saved.tails : DEFAULT_TAILS.slice(),
-  lostMin: saved.lostMin || 3,
   opts: Object.assign({ takeoff: true, landing: true, lost: true, overdue: true, squawk: true, sound: true, wake: false }, saved.opts),
   returns: saved.returns || {},   // tail -> epoch ms expected back
   last: saved.last || {},         // tail -> {status, lat, lon, alt, at, type}
@@ -254,6 +254,7 @@ function render() {
     let seen = '';
     if (ac) seen = `Live data, updated ${ago(Date.now() - (ac.seen || 0) * 1000)}. Squawk ${ac.squawk || 'n/a'}.`;
     else if (st === 'lost') seen = `No data since ${fmtTime(last.at)} (${ago(last.at)}). Last known ${typeof last.alt === 'number' ? last.alt.toLocaleString() + ' ft' : ''} near the map marker.`;
+    else if (st === 'air' && last.at) seen = `No signal since ${fmtTime(last.at)} (${ago(last.at)}). Signal lost alert goes out after ${LOST_MIN} min.`;
     else if (st === 'landed') seen = `Signal dropped at ${fmtTime(last.at)} (${ago(last.at)}) while descending near ${last.field?.name || 'an airport'}. Probably a normal landing, not confirmed.`;
     else if (last.at) seen = `Last seen ${ago(last.at)}${last.status === 'ground' ? ' on the ground' : ''}.`;
     else if (r.watched === false) seen = 'Not watched by the flight monitor. Ask to add this tail to monitor/config.json.';
@@ -312,7 +313,7 @@ function update(tail, st, checkedAt) {
     if (next === 'ground' && prev === 'landed') raise('landing', `${tail} landing confirmed`, 'Signal picked up on the ground', 'info');
     if (next === 'landed') raise('landing', `${tail} probably landed`, `Signal dropped near ${st.field?.code || 'an airport'} while descending. Not confirmed.`, 'info');
     if (next === 'air' && prev === 'lost') raise('lost', `${tail} signal regained`, 'Airborne again on ADS-B', 'info');
-    if (next === 'lost') raise('lost', `${tail} signal lost`, `No ADS-B data for ${S.lostMin}+ min while airborne. Last seen ${fmtTime(st.at)}.`, 'urgent');
+    if (next === 'lost') raise('lost', `${tail} signal lost`, `No ADS-B data for ${LOST_MIN}+ min while airborne. Last seen ${fmtTime(st.at)}.`, 'urgent');
   }
   r.status = next;
   S.last[tail] = Object.assign({}, S.last[tail], { status: next });

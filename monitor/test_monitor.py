@@ -72,9 +72,9 @@ class T(unittest.TestCase):
         self.sim.air["N389CP"] = FLY
         self.run_min(1)
         self.sim.air["N389CP"] = None
+        self.run_min(9)
+        self.assertEqual(self.sim.sent, ["N389CP is airborne"])
         self.run_min(2)
-        self.assertNotIn("URGENT: N389CP signal lost", self.sim.sent)
-        self.run_min(3)
         self.assertIn("URGENT: N389CP signal lost", self.sim.sent)
         self.sim.ctl.append({"event": "message", "id": "x1", "message": json.dumps({"t": "ack", "tail": "N389CP"})})
         self.run_min(1)
@@ -82,7 +82,7 @@ class T(unittest.TestCase):
         self.assertEqual(self.state["ctl_since"], "x1")
 
     # Lakefront (KNEW) is at 30.0424, -90.0283, elevation 8 ft.
-    def lose_signal(self, **last):
+    def lose_signal(self, minutes=12, **last):
         self.sim.air["N389CP"] = GND
         self.run_min(1)
         self.sim.air["N389CP"] = dict(FLY, baro_rate=0)
@@ -91,7 +91,7 @@ class T(unittest.TestCase):
         self.run_min(1)
         self.sim.air["N389CP"] = None
         self.sim.sent.clear()
-        self.run_min(5)
+        self.run_min(minutes)
         return self.sim.sent
 
     PROBABLE = "N389CP probably landed at KNEW (not confirmed)"
@@ -99,6 +99,19 @@ class T(unittest.TestCase):
 
     def test_signal_drop_on_final_is_probable_landing(self):
         self.assertEqual(self.lose_signal(), [self.PROBABLE])
+
+    def test_waits(self):
+        self.assertEqual(self.lose_signal(minutes=4), [self.PROBABLE])
+        self.setUp()
+        self.assertEqual(self.lose_signal(minutes=9, alt_baro=3000), [])
+        self.run_min(3)
+        self.assertEqual(self.sim.sent, [self.LOST])
+
+    def test_dropout_under_ten_minutes_is_silent(self):
+        self.lose_signal(minutes=8, alt_baro=3000)
+        self.sim.air["N389CP"] = FLY
+        self.run_min(5)
+        self.assertEqual(self.sim.sent, [])
 
     def test_real_losses_stay_urgent(self):
         for name, last in {
@@ -121,7 +134,7 @@ class T(unittest.TestCase):
         self.sim.air["N389CP"] = dict(gs=90)  # still heard, but no position
         self.run_min(4)
         self.sim.air["N389CP"] = None
-        self.run_min(5)
+        self.run_min(12)
         self.assertEqual(self.sim.sent, [self.LOST])
 
     def test_no_airport_list_stays_urgent(self):

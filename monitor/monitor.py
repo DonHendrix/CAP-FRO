@@ -36,7 +36,8 @@ from zoneinfo import ZoneInfo
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = json.load(open(os.path.join(HERE, "config.json")))
 TZ = ZoneInfo(CFG.get("timezone", "America/Chicago"))
-LOST_MS = CFG.get("lost_minutes", 3) * 60_000
+LOST_MS = CFG.get("lost_minutes", 10) * 60_000    # quiet this long in flight: signal lost
+QUIET_MS = CFG.get("landing_minutes", 3) * 60_000  # quiet this long after a likely landing: probably landed
 LANDING_NM = CFG.get("landing_radius_nm", 3)
 LANDING_FT = CFG.get("landing_height_ft", 1000)
 FIX_MAX_AGE_MS = 2 * 60_000  # last good fix must be this close to the last signal heard
@@ -251,7 +252,7 @@ class Monitor:
             return False
         prev = t.get("status")
         ret = self.s["returns"].get(tail)
-        if ac and isinstance(ac.get("seen"), (int, float)) and ac["seen"] * 1000 < LOST_MS:
+        if ac and isinstance(ac.get("seen"), (int, float)) and ac["seen"] * 1000 < QUIET_MS:
             nxt = phase(ac)
             if ac.get("alt_baro") is None and ac.get("gs") is None and prev:
                 # A signal with no altitude or speed can't show whether it's flying.
@@ -287,11 +288,11 @@ class Monitor:
             quiet = now - t["at"] if t.get("at") else float("inf")
             if prev in ("lost", "landed"):
                 nxt = prev  # until it is heard again or the FRO confirms it is down safe
+            elif prev == "air" and quiet >= QUIET_MS and (field := probable_landing(t)):
+                nxt = "landed"
+                t["field"] = field
             elif prev == "air" and quiet >= LOST_MS:
-                field = probable_landing(t)
-                nxt = "landed" if field else "lost"
-                if field:
-                    t["field"] = field
+                nxt = "lost"
             elif prev == "air":
                 nxt = "air"  # brief dropout: hold until the lost timer runs out
             elif prev == "ground" and quiet < 30 * 60_000:

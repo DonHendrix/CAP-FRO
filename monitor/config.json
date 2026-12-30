@@ -1,6 +1,7 @@
 {
   "tails": ["N389CP", "N780CP"],
-  "lost_minutes": 3,
+  "lost_minutes": 10,
+  "landing_minutes": 3,
   "landing_radius_nm": 3,
   "landing_height_ft": 1000,
   "timezone": "America/Chicago",
