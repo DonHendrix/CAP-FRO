@@ -72,14 +72,108 @@ class T(unittest.TestCase):
         self.sim.air["N389CP"] = FLY
         self.run_min(1)
         self.sim.air["N389CP"] = None
+        self.run_min(9)
+        self.assertEqual(self.sim.sent, ["N389CP is airborne"])
         self.run_min(2)
-        self.assertNotIn("URGENT: N389CP signal lost", self.sim.sent)
-        self.run_min(3)
         self.assertIn("URGENT: N389CP signal lost", self.sim.sent)
         self.sim.ctl.append({"event": "message", "id": "x1", "message": json.dumps({"t": "ack", "tail": "N389CP"})})
         self.run_min(1)
         self.assertEqual(self.state["tails"]["N389CP"]["status"], "off")
         self.assertEqual(self.state["ctl_since"], "x1")
+
+    # Lakefront (KNEW) is at 30.0424, -90.0283, elevation 8 ft.
+    def lose_signal(self, minutes=12, **last):
+        self.sim.air["N389CP"] = GND
+        self.run_min(1)
+        self.sim.air["N389CP"] = dict(FLY, baro_rate=0)
+        self.run_min(1)
+        self.sim.air["N389CP"] = dict(dict(FLY, lat=30.037, lon=-90.030, alt_baro=300, gs=60, baro_rate=-500), **last)
+        self.run_min(1)
+        self.sim.air["N389CP"] = None
+        self.sim.sent.clear()
+        self.run_min(minutes)
+        return self.sim.sent
+
+    PROBABLE = "N389CP probably landed at KNEW (not confirmed)"
+    LOST = "URGENT: N389CP signal lost"
+
+    def test_signal_drop_on_final_is_probable_landing(self):
+        self.assertEqual(self.lose_signal(), [self.PROBABLE])
+
+    def test_waits(self):
+        self.assertEqual(self.lose_signal(minutes=4), [self.PROBABLE])
+        self.setUp()
+        self.assertEqual(self.lose_signal(minutes=9, alt_baro=3000), [])
+        self.run_min(3)
+        self.assertEqual(self.sim.sent, [self.LOST])
+
+    def test_dropout_under_ten_minutes_is_silent(self):
+        self.lose_signal(minutes=8, alt_baro=3000)
+        self.sim.air["N389CP"] = FLY
+        self.run_min(5)
+        self.assertEqual(self.sim.sent, [])
+
+    def test_real_losses_stay_urgent(self):
+        for name, last in {
+            "climbing out": dict(baro_rate=600),
+            "level": dict(baro_rate=0),
+            "too high": dict(alt_baro=1500),
+            "far from any airport": dict(lat=30.15, lon=-90.2),
+            "no vertical speed": dict(baro_rate=None),
+            "no altitude": dict(alt_baro=None),
+        }.items():
+            with self.subTest(name):
+                self.setUp()
+                self.assertEqual(self.lose_signal(**last), [self.LOST])
+
+    def test_old_fix_is_not_trusted(self):
+        self.lose_signal()
+        self.setUp()
+        self.sim.air["N389CP"] = dict(FLY, lat=30.037, lon=-90.030, alt_baro=300, baro_rate=-500)
+        self.run_min(1)
+        self.sim.air["N389CP"] = dict(gs=90)  # still heard, but no position
+        self.run_min(4)
+        self.sim.air["N389CP"] = None
+        self.run_min(12)
+        self.assertEqual(self.sim.sent, [self.LOST])
+
+    def test_no_airport_list_stays_urgent(self):
+        saved, M.AIRPORTS = M.AIRPORTS, []
+        try:
+            self.assertEqual(self.lose_signal(), [self.LOST])
+        finally:
+            M.AIRPORTS = saved
+
+    def test_after_probable_landing(self):
+        self.lose_signal()
+        self.sim.air["N389CP"] = {}  # signal with no data says nothing
+        self.run_min(1)
+        self.sim.air["N389CP"] = None
+        self.run_min(5)
+        self.assertEqual(self.sim.sent, [self.PROBABLE])
+        self.sim.air["N389CP"] = GND
+        self.run_min(1)
+        self.sim.air["N389CP"] = FLY
+        self.run_min(1)
+        self.assertEqual(self.sim.sent[1:], ["N389CP landing confirmed", "N389CP is airborne"])
+
+    def test_probable_landing_ack_and_overdue(self):
+        self.lose_signal()
+        self.state["returns"]["N389CP"] = self.sim.t + 5 * MIN
+        self.run_min(60)
+        self.assertEqual(self.sim.sent[1:], ["URGENT: N389CP landing not confirmed, return time has passed"])
+        self.sim.ctl.append({"event": "message", "id": "x2", "message": json.dumps({"t": "ack", "tail": "N389CP"})})
+        self.run_min(1)
+        self.assertEqual(self.state["tails"]["N389CP"]["status"], "off")
+
+    def test_blank_signal_while_lost_stays_lost(self):
+        self.lose_signal(alt_baro=3000)
+        self.sim.air["N389CP"] = {}
+        self.run_min(1)
+        self.sim.air["N389CP"] = None
+        self.run_min(5)
+        self.assertEqual(self.state["tails"]["N389CP"]["status"], "lost")
+        self.assertEqual(self.sim.sent, [self.LOST])
 
     def test_overdue_repeats_then_stops(self):
         self.sim.air["N389CP"] = GND

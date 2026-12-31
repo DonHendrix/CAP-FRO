@@ -1,6 +1,9 @@
 {
   "tails": ["N389CP", "N780CP"],
-  "lost_minutes": 3,
+  "lost_minutes": 10,
+  "landing_minutes": 3,
+  "landing_radius_nm": 3,
+  "landing_height_ft": 1000,
   "timezone": "America/Chicago",
   "ctl_topic": "cap-fro-ctl-37ade2439a",
   "board_url": "https://donhendrix.github.io/CAP-FRO/"

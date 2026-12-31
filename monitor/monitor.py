@@ -4,7 +4,12 @@
 Runs in GitHub Actions every 5 minutes. Each run checks the squadron's aircraft on
 community ADS-B feeds; while any aircraft is airborne it keeps checking every minute
 (up to ~50 minutes, then the next scheduled run carries on). It emails the FRO on
-takeoff, landing, signal lost, overdue and emergency squawks.
+takeoff, landing, probable landing, signal lost, overdue and emergency squawks.
+
+ADS-B receivers often can't hear a plane below a few hundred feet, so most landings end
+with the signal dropping on final approach. When the last report shows a plane low,
+descending and close to an airport, the monitor reports "probably landed" (not urgent)
+instead of "signal lost" (urgent). Any other loss of signal in flight is still urgent.
 
 State (last status, return times) is kept in state.json on the `monitor-state` branch.
 Return times and "down safe" confirmations come from the web board through a small
@@ -15,7 +20,9 @@ Secrets (repo Settings > Secrets and variables > Actions):
   GMAIL_APP_PASSWORD  16-character Google app password for that account
   ALERT_EMAILS        who gets alerts, comma separated
 """
+import csv
 import json
+import math
 import os
 import smtplib
 import subprocess
@@ -29,7 +36,11 @@ from zoneinfo import ZoneInfo
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = json.load(open(os.path.join(HERE, "config.json")))
 TZ = ZoneInfo(CFG.get("timezone", "America/Chicago"))
-LOST_MS = CFG.get("lost_minutes", 3) * 60_000
+LOST_MS = CFG.get("lost_minutes", 10) * 60_000    # quiet this long in flight: signal lost
+QUIET_MS = CFG.get("landing_minutes", 3) * 60_000  # quiet this long after a likely landing: probably landed
+LANDING_NM = CFG.get("landing_radius_nm", 3)
+LANDING_FT = CFG.get("landing_height_ft", 1000)
+FIX_MAX_AGE_MS = 2 * 60_000  # last good fix must be this close to the last signal heard
 OVERDUE_REPEAT_MS = 15 * 60_000
 OVERDUE_MAX_REPEATS = 4
 FEED_DOWN_MS = 15 * 60_000
@@ -148,7 +159,45 @@ def phase(ac):
     return "air"
 
 
-LABEL = {"air": "airborne", "ground": "on the ground", "off": "not transmitting", "lost": "signal lost"}
+def is_num(v):
+    return isinstance(v, (int, float))
+
+
+def load_airports():
+    """US public-use airports (from OurAirports, public domain)."""
+    try:
+        with open(os.path.join(HERE, "airports.csv"), encoding="utf-8", newline="") as f:
+            return [(r["code"], r["name"], float(r["lat"]), float(r["lon"]), int(r["elev_ft"]))
+                    for r in csv.DictReader(f)]
+    except (OSError, ValueError, KeyError) as e:
+        # Without the list every loss of signal is reported as urgent, the safe way to fail.
+        print(f"  airport list unavailable: {e}", file=sys.stderr)
+        return []
+
+
+AIRPORTS = load_airports()
+
+
+def probable_landing(t):
+    """If the last report before the signal dropped looks like a landing, return
+    {code, name, nm, ft}; otherwise None. Altitude is pressure altitude, so the height
+    above the field can be off by a few hundred feet."""
+    fix = t.get("fix")
+    if not fix or not t.get("at") or t["at"] - fix["at"] > FIX_MAX_AGE_MS or fix["vs"] >= 0:
+        return None
+    best = None
+    for code, name, lat, lon, elev in AIRPORTS:
+        dlat = (lat - fix["lat"]) * 60
+        if abs(dlat) > LANDING_NM:
+            continue
+        nm = math.hypot(dlat, (lon - fix["lon"]) * 60 * math.cos(math.radians(lat)))
+        ft = fix["alt"] - elev
+        if nm <= LANDING_NM and ft <= LANDING_FT and (best is None or nm < best["nm"]):
+            best = {"code": code, "name": name, "nm": round(nm, 1), "ft": round(ft)}
+    return best
+
+
+LABEL = {"air": "airborne", "ground": "on the ground", "landed": "probably landed, not confirmed", "off": "not transmitting", "lost": "signal lost"}
 
 
 class Monitor:
@@ -191,7 +240,7 @@ class Monitor:
                 print(f"  {tail} return time -> {at}")
             elif m.get("t") == "ack":
                 t = self.s["tails"].setdefault(tail, {})
-                if t.get("status") == "lost":
+                if t.get("status") in ("lost", "landed"):
                     t["status"] = "off"
                     print(f"  {tail} confirmed down safe by FRO")
 
@@ -203,14 +252,24 @@ class Monitor:
             return False
         prev = t.get("status")
         ret = self.s["returns"].get(tail)
-        if ac and isinstance(ac.get("seen"), (int, float)) and ac["seen"] * 1000 < LOST_MS:
+        if ac and isinstance(ac.get("seen"), (int, float)) and ac["seen"] * 1000 < QUIET_MS:
             nxt = phase(ac)
+            if ac.get("alt_baro") is None and ac.get("gs") is None and prev:
+                # A signal with no altitude or speed can't show whether it's flying.
+                nxt = prev
             t.update(at=now - int(ac.get("seen", 0) * 1000), hex=ac.get("hex") or t.get("hex"),
                      type=ac.get("t") or t.get("type"))
             if isinstance(ac.get("lat"), (int, float)):
                 t.update(lat=ac["lat"], lon=ac["lon"])
             if isinstance(ac.get("alt_baro"), (int, float)):
                 t["alt"] = ac["alt_baro"]
+            if all(is_num(ac.get(k)) for k in ("lat", "lon", "alt_baro")):
+                vs = ac.get("baro_rate", ac.get("geom_rate"))
+                if is_num(vs):
+                    t["fix"] = {"at": t["at"], "lat": ac["lat"], "lon": ac["lon"],
+                                "alt": ac["alt_baro"], "vs": vs}
+                else:
+                    t.pop("fix", None)
             # Live fields the FRO board shows.
             t.update(live=True, alt_baro=ac.get("alt_baro"), gs=ac.get("gs"), track=ac.get("track"),
                      vs=ac.get("baro_rate", ac.get("geom_rate")), squawk=ac.get("squawk"),
@@ -227,7 +286,12 @@ class Monitor:
         else:
             t["live"] = False
             quiet = now - t["at"] if t.get("at") else float("inf")
-            if prev in ("air", "lost") and quiet >= LOST_MS:
+            if prev in ("lost", "landed"):
+                nxt = prev  # until it is heard again or the FRO confirms it is down safe
+            elif prev == "air" and quiet >= QUIET_MS and (field := probable_landing(t)):
+                nxt = "landed"
+                t["field"] = field
+            elif prev == "air" and quiet >= LOST_MS:
                 nxt = "lost"
             elif prev == "air":
                 nxt = "air"  # brief dropout: hold until the lost timer runs out
@@ -238,13 +302,24 @@ class Monitor:
 
         alt = f"{t['alt']:,} ft" if isinstance(t.get("alt"), (int, float)) else "unknown altitude"
         if prev and prev != nxt:
-            if nxt == "air" and prev in ("ground", "off"):
+            if nxt == "air" and prev in ("ground", "off", "landed"):
                 self.alert(tail, f"{tail} is airborne",
                            [f"{tail} took off and is climbing through {alt}.",
                             f"Expected back {hhmm(ret)}." if ret and ret > now else "No return time set on the FRO board."])
             elif nxt == "ground" and prev in ("air", "lost"):
                 self.alert(tail, f"{tail} landed", [f"{tail} is on the ground."
                                                    + (" (Signal regained on the ground.)" if prev == "lost" else "")])
+            elif nxt == "ground" and prev == "landed":
+                self.alert(tail, f"{tail} landing confirmed", [f"{tail} is on the ground. Its signal was picked up again."])
+            elif nxt == "landed":
+                f = t["field"]
+                height = f"about {max(f['ft'], 0):,} ft above the field" if f["ft"] >= 100 else "close to field level"
+                self.alert(tail, f"{tail} probably landed at {f['code']} (not confirmed)",
+                           [f"{tail} was descending near {f['name']} ({f['code']}) when its signal dropped.",
+                            f"Last heard at {hhmm(t['at'])}, {f['nm']} nm from the airport, {height}.",
+                            "Signal usually drops at low altitude before touchdown, so this is probably a normal "
+                            "landing. The monitor did not see it on the ground.",
+                            "Confirm with the crew, then tap 'Confirm down safe' on the FRO board."])
             elif nxt == "air" and prev == "lost":
                 self.alert(tail, f"{tail} signal regained", [f"{tail} is back on ADS-B, airborne at {alt}."])
             elif nxt == "lost":
@@ -254,6 +329,8 @@ class Monitor:
                             "It may have landed somewhere with poor receiver coverage. Confirm with the crew.",
                             "When the aircraft is confirmed safe, tap 'Confirm down safe' on the FRO board."], True)
         t["status"] = nxt
+        if nxt != "landed":
+            t.pop("field", None)
 
         # Overdue: first alert when the return time passes, then every 15 min, at most 4 more times.
         if ret and now > ret and nxt in ("air", "lost"):
@@ -264,6 +341,14 @@ class Monitor:
                            [f"{tail} was expected back at {hhmm(ret)} and is {late} min late.",
                             f"Current status: {LABEL[nxt]}, {alt}."], True)
                 t["overdue_at"], t["overdue_n"] = now, n + 1
+        elif ret and now > ret and nxt == "landed" and not t.get("overdue_n"):
+            # One reminder, in case the probable landing was not a landing.
+            self.alert(tail, f"{tail} landing not confirmed, return time has passed",
+                       [f"{tail} was expected back at {hhmm(ret)}. It probably landed at "
+                        f"{(t.get('field') or {}).get('code', 'an airport')}, last heard at {hhmm(t['at'])}, "
+                        "but nobody has confirmed it.",
+                        "Confirm with the crew, then tap 'Confirm down safe' on the FRO board."], True)
+            t["overdue_at"], t["overdue_n"] = now, 1
         return True
 
     def step(self):

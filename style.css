@@ -50,14 +50,14 @@ h1{margin:0;font-size:clamp(30px,6vw,44px);line-height:1.05;font-weight:700}
 
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;border-left:8px solid var(--off)}
 .card.air{border-left-color:var(--air)}
-.card.ground{border-left-color:var(--ground)}
+.card.ground,.card.landed{border-left-color:var(--ground)}
 .card.lost,.card.overdue,.card.emerg{border-left-color:var(--red)}
 .card-head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 12px;align-items:flex-start}
 .tail{margin:0;font-size:38px;line-height:1;font-weight:700;letter-spacing:.5px}
 .type{margin:4px 0 0;color:var(--mute);font-size:15px}
 .pill{flex:none;font-size:20px;font-weight:700;padding:6px 14px;border-radius:999px;background:var(--off);color:#fff;white-space:nowrap}
 .air .pill{background:var(--air)}
-.ground .pill{background:var(--ground)}
+.ground .pill,.landed .pill{background:var(--ground)}
 .lost .pill,.emerg .pill{background:var(--red)}
 .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:14px 0 6px}
 @media(max-width:420px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
