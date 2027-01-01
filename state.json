@@ -1,5 +1,5 @@
 {
- "checked_at": 1798830967194,
+ "checked_at": 1798831224092,
  "feed_ok": true,
  "heartbeat": 1798788540841,
  "returns": {},
@@ -35,10 +35,10 @@
    "gs": 113.2,
    "hex": "aa90c6",
    "lat": 30.171529,
-   "live": true,
+   "live": false,
    "lon": -89.832568,
    "squawk": "0433",
-   "status": "air",
+   "status": "lost",
    "track": 335.47,
    "type": "C82T",
    "vs": -64
