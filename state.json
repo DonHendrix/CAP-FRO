@@ -1,5 +1,5 @@
 {
- "checked_at": 1798825754213,
+ "checked_at": 1798825878723,
  "feed_ok": true,
  "heartbeat": 1798788540841,
  "returns": {},
@@ -22,14 +22,8 @@
   },
   "N780CP": {
    "alt": -225,
-   "alt_baro": -225,
-   "at": 1798784221400,
-   "field": {
-    "code": "KNEW",
-    "ft": -233,
-    "name": "Lakefront Airport",
-    "nm": 0.6
-   },
+   "alt_baro": "ground",
+   "at": 1798825850421,
    "fix": {
     "alt": -225,
     "at": 1798784221400,
@@ -37,17 +31,17 @@
     "lon": -90.029943,
     "vs": -384
    },
-   "flight": "CAP1680",
-   "gs": 64.0,
+   "flight": null,
+   "gs": 12.8,
    "hex": "aa90c6",
    "lat": 30.052139,
-   "live": false,
+   "live": true,
    "lon": -90.029943,
-   "squawk": "0414",
-   "status": "landed",
-   "track": 180.0,
+   "squawk": null,
+   "status": "ground",
+   "track": 312.19,
    "type": "C82T",
-   "vs": -384
+   "vs": null
   }
  }
 }
