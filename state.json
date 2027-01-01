@@ -1,5 +1,5 @@
 {
- "checked_at": 1798784317667,
+ "checked_at": 1798784440886,
  "feed_ok": true,
  "heartbeat": 1798181583549,
  "returns": {},
@@ -24,6 +24,12 @@
    "alt": -225,
    "alt_baro": -225,
    "at": 1798784221400,
+   "field": {
+    "code": "KNEW",
+    "ft": -233,
+    "name": "Lakefront Airport",
+    "nm": 0.6
+   },
    "fix": {
     "alt": -225,
     "at": 1798784221400,
@@ -38,7 +44,7 @@
    "live": false,
    "lon": -90.029943,
    "squawk": "0414",
-   "status": "air",
+   "status": "landed",
    "track": 180.0,
    "type": "C82T",
    "vs": -384
