@@ -1,5 +1,5 @@
 {
- "checked_at": 1798899040004,
+ "checked_at": 1798899164843,
  "feed_ok": true,
  "heartbeat": 1798788540841,
  "returns": {},
@@ -24,6 +24,12 @@
    "alt": 250,
    "alt_baro": 250,
    "at": 1798898953195,
+   "field": {
+    "code": "ASD",
+    "ft": 221,
+    "name": "Slidell Airport",
+    "nm": 1.0
+   },
    "fix": {
     "alt": 250,
     "at": 1798898953195,
@@ -38,7 +44,7 @@
    "live": false,
    "lon": -89.82301,
    "squawk": "1200",
-   "status": "air",
+   "status": "landed",
    "track": 96.19,
    "type": "C82T",
    "vs": -576
